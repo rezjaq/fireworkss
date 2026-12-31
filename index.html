@@ -72,8 +72,15 @@
     }
 
     @keyframes soundPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(240, 206, 140, .45); }
-      50% { box-shadow: 0 0 0 7px rgba(240, 206, 140, 0); }
+
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 rgba(240, 206, 140, .45);
+      }
+
+      50% {
+        box-shadow: 0 0 0 7px rgba(240, 206, 140, 0);
+      }
     }
 
     #ui.locked #sound {
@@ -144,8 +151,8 @@
     const CFG = {
       horizon: 0.60,          // far waterline, fraction of screen height
       bank: 0.875,            // near bank (where the crowd stands)
-      maxDPR: 1.25,
-      maxPixels: 1600000,
+      maxDPR: 3,
+      maxPixels: 8300000,
       maxParticles: 6800,      // caps trail memory (x historyLen)
       maxSparks: 11000,
       maxSmoke: 360,
@@ -228,9 +235,7 @@
         const avg = this.acc / this.n; this.acc = 0; this.n = 0;
         if (avg > 21) {
           this.quality = Math.max(.35, this.quality * .82);
-          // last resort on weak hardware: render fewer pixels
-          const cap = avg > 40 ? .7 : avg > 27 ? 1 : View.dprCap;
-          if (cap < View.dprCap) { View.dprCap = cap; View.resize(); }
+          // only effects are reduced; resolution stays native so the picture never turns blurry
         } else if (avg < 17.4) this.quality = Math.min(1, this.quality + .04);
       }
     };
@@ -351,7 +356,7 @@
 
       buildCity(rnd) {
         const { W, H, hz } = View, u = View.unit;
-        const city = this.city = layer(W, hz + 4), mask = this.mask = layer(W, hz + 4, .75);
+        const city = this.city = layer(W, hz + 4), mask = this.mask = layer(W, hz + 4, Math.min(2, View.dpr));
         const x = city.x, m = mask.x;
         this.lamps = []; this.beacons = [];
         const both = fn => { fn(x); fn(m); };
@@ -473,7 +478,7 @@
           x.globalCompositeOperation = 'source-over';
           this.lamps.push({ x: lx, rgb: warm ? '255,186,104' : '176,208,255', s, p: rnd(TAU) });
         }
-        this.tint = layer(W, hz + 4, .5);
+        this.tint = layer(W, hz + 4, Math.min(2, View.dpr));
       },
 
       drawSky(t) {
@@ -1030,7 +1035,7 @@
         g.addColorStop(0, '#1a2448'); g.addColorStop(.16, '#0d1735'); g.addColorStop(.6, '#071027'); g.addColorStop(1, '#030713');
         x.fillStyle = g; x.fillRect(0, 0, W, wh);
         // distorted mirror of the city, baked once; it is rippled strip by strip each frame
-        this.mirror = layer(W, wh, Math.min(1, View.dpr));
+        this.mirror = layer(W, wh);
         const m = this.mirror.x;
         for (let y = 0; y < wh * .62; y += 2) {
           const d = y / wh, sy = hz - y * 1.05 - 2;
@@ -1185,7 +1190,7 @@
         const { W, H, crowdTop } = View, rnd = seeded(2027), band = H - crowdTop;
         this.top = Math.round(crowdTop - band * .16);
         this.h = H - this.top;
-        this.layer = layer(W, this.h); this.rim = layer(W, this.h, Math.min(1, View.dpr));
+        this.layer = layer(W, this.h); this.rim = layer(W, this.h);
         this.people = []; this.rows = []; this.acc = 1;
         const rows = [
           { head: .1, S: 1.0, gap: .24, col: '#080c1a' },
