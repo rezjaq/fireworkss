@@ -35,22 +35,6 @@
       inset: 0;
     }
 
-    /* phone held upright: turn the whole show sideways */
-    @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
-      .started #app {
-        inset: auto;
-        top: 0;
-        left: 0;
-        width: 100vh;
-        width: 100dvh;
-        height: 100vw;
-        height: 100dvw;
-        transform-origin: top left;
-        transform: translateX(100vw) rotate(90deg);
-        transform: translateX(100dvw) rotate(90deg);
-      }
-    }
-
     canvas#stage {
       position: fixed;
       top: 0;
@@ -212,12 +196,10 @@
     /* =====================================================================
        CONFIGURATION — tune the look here
        ===================================================================== */
-    const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 600;
-
     const CFG = {
       horizon: 0.60,          // far waterline, fraction of screen height
       bank: 0.875,            // near bank (where the crowd stands)
-      maxDPR: PHONE ? 1.5 : 2,
+      maxDPR: 2,
       maxPixels: 4200000,
       maxParticles: 6800,      // caps trail memory (x historyLen)
       maxSparks: 11000,
@@ -293,11 +275,10 @@
         const small = Math.min(screen.width, screen.height) < 700;
         this.quality = (cores <= 4 || mem <= 3) ? .65 : .95;
         if (small) this.quality = Math.min(this.quality, .7);
-        if (PHONE) this.quality = .5;               // light effects from the first frame
       },
       get lite() { return this.quality < .6; },   // cheaper compositing on slow devices
       sample(ms) {
-        if (PHONE || ms > 200) return;                       // tab was hidden
+        if (ms > 200) return;                       // tab was hidden
         this.acc += ms; if (++this.n < 90) return;
         const avg = this.acc / this.n; this.acc = 0; this.n = 0;
         if (avg > 21) {
@@ -545,7 +526,7 @@
           x.globalCompositeOperation = 'source-over';
           this.lamps.push({ x: lx, rgb: warm ? '255,186,104' : '176,208,255', s, p: rnd(TAU) });
         }
-        this.tint = layer(W, hz + 4, PHONE ? .5 : Math.min(2, View.dpr));
+        this.tint = layer(W, hz + 4, Math.min(2, View.dpr));
       },
 
       drawSky(t) {
@@ -1102,7 +1083,7 @@
         g.addColorStop(0, '#1a2448'); g.addColorStop(.16, '#0d1735'); g.addColorStop(.6, '#071027'); g.addColorStop(1, '#030713');
         x.fillStyle = g; x.fillRect(0, 0, W, wh);
         // distorted mirror of the city, baked once; it is rippled strip by strip each frame
-        this.mirror = layer(W, wh, PHONE ? 1 : View.dpr);
+        this.mirror = layer(W, wh);
         const m = this.mirror.x;
         for (let y = 0; y < wh * .62; y += 2) {
           const d = y / wh, sy = hz - y * 1.05 - 2;
@@ -1257,7 +1238,7 @@
         const { W, H, crowdTop } = View, rnd = seeded(2027), band = H - crowdTop;
         this.top = Math.round(crowdTop - band * .16);
         this.h = H - this.top;
-        this.layer = layer(W, this.h); this.rim = layer(W, this.h, PHONE ? 1 : View.dpr);
+        this.layer = layer(W, this.h); this.rim = layer(W, this.h);
         this.people = []; this.rows = []; this.acc = 1;
         const rows = [
           { head: .1, S: 1.0, gap: .24, col: '#080c1a' },
@@ -2065,7 +2046,7 @@
           this.icon(); this.wake();
         });
         this.el('restart').addEventListener('click', () => { this.restart(); Music.prime(); this.wake(); });
-        stage.addEventListener('pointerdown', e => { const r = stage.getBoundingClientRect(); if (matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches) this.tap(e.clientY - r.top, r.right - e.clientX); else this.tap(e.clientX - r.left, e.clientY - r.top); });
+        stage.addEventListener('pointerdown', e => { const r = stage.getBoundingClientRect(); this.tap(e.clientX - r.left, e.clientY - r.top); });
         stage.addEventListener('contextmenu', e => e.preventDefault());
         window.addEventListener('pointermove', () => this.wake(), { passive: true });
         window.addEventListener('keydown', () => this.wake());
@@ -2128,7 +2109,7 @@
     function frame(now) {
       requestAnimationFrame(frame);
       const ms = last ? now - last : 16.7; last = now;
-      const dt = Math.min(ms / 1000, PHONE ? 1 / 15 : .1);
+      const dt = Math.min(ms / 1000, .1);
       Perf.sample(ms);
       // slow frames are split into small steps, so motion keeps real-time speed instead of turning slow
       const steps = Math.max(1, Math.ceil(dt * 30 - .05));
@@ -2145,12 +2126,6 @@
     const gate = document.getElementById('gate');
     gate.addEventListener('click', () => {
       gate.classList.add('gone');
-      document.documentElement.classList.add('started');
-      View.resize();           // build the landscape scene before the countdown starts
-      // Android can really rotate the screen (fullscreen only); elsewhere the CSS rotation above stays
-      if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 600 && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => { });
-      }
       Audio_.unlock(); Audio_.setMuted(false); Music.prime();
       Show.start(); UI.icon(); UI.wake();
     }, { once: true });
