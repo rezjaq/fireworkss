@@ -30,6 +30,27 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    #app {
+      position: fixed;
+      inset: 0;
+    }
+
+    /* phone held upright: turn the whole show sideways */
+    @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
+      #app {
+        inset: auto;
+        top: 0;
+        left: 0;
+        width: 100vh;
+        width: 100dvh;
+        height: 100vw;
+        height: 100dvw;
+        transform-origin: top left;
+        transform: translateX(100vw) rotate(90deg);
+        transform: translateX(100dvw) rotate(90deg);
+      }
+    }
+
     canvas#stage {
       position: fixed;
       top: 0;
@@ -115,25 +136,68 @@
     #sound[aria-pressed="true"] .off {
       display: none;
     }
+
+    #gate {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      border: 0;
+      background: rgba(3, 7, 19, .55);
+      color: #f3ead2;
+      font-family: system-ui, sans-serif;
+      cursor: pointer;
+      transition: opacity .8s, visibility .8s;
+    }
+
+    #gate b {
+      font-weight: 200;
+      font-size: clamp(88px, 26vw, 220px);
+      letter-spacing: .04em;
+      line-height: 1;
+      text-shadow: 0 0 30px rgba(240, 206, 140, .55);
+    }
+
+    #gate span {
+      font-size: 16px;
+      opacity: .8;
+    }
+
+    #gate.gone {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    #gate:not(.gone)~#ui {
+      visibility: hidden;
+    }
   </style>
 </head>
 
 <body>
-  <canvas id="stage" aria-label="Fireworks over a city beside a river, watched by a crowd"></canvas>
-  <div id="ui" class="locked">
-    <button id="sound" type="button" aria-pressed="false" aria-label="Sound">
-      <svg viewBox="0 0 24 24">
-        <path d="M4 9h4l5-4v14l-5-4H4z" />
-        <path class="on" d="M16.5 9a4.5 4.5 0 010 6M19 6.5a8 8 0 010 11" />
-        <path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" />
-      </svg>
-    </button>
-    <button id="restart" type="button" aria-label="Restart show">
-      <svg viewBox="0 0 24 24">
-        <path d="M4 12a8 8 0 108-8 8.6 8.6 0 00-6 2.6L4 9" />
-        <path d="M4 4v5h5" />
-      </svg>
-    </button>
+  <div id="app">
+    <canvas id="stage" aria-label="Fireworks over a city beside a river, watched by a crowd"></canvas>
+    <button id="gate" type="button" autofocus><b>2027</b><span>Ketuk untuk mulai</span></button>
+    <div id="ui" class="locked">
+      <button id="sound" type="button" aria-pressed="false" aria-label="Sound">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 9h4l5-4v14l-5-4H4z" />
+          <path class="on" d="M16.5 9a4.5 4.5 0 010 6M19 6.5a8 8 0 010 11" />
+          <path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" />
+        </svg>
+      </button>
+      <button id="restart" type="button" aria-label="Restart show">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 12a8 8 0 108-8 8.6 8.6 0 00-6 2.6L4 9" />
+          <path d="M4 4v5h5" />
+        </svg>
+      </button>
+    </div>
   </div>
 
   <script>
@@ -151,8 +215,8 @@
     const CFG = {
       horizon: 0.60,          // far waterline, fraction of screen height
       bank: 0.875,            // near bank (where the crowd stands)
-      maxDPR: 3,
-      maxPixels: 8300000,
+      maxDPR: 2,
+      maxPixels: 4200000,
       maxParticles: 6800,      // caps trail memory (x historyLen)
       maxSparks: 11000,
       maxSmoke: 360,
@@ -1691,11 +1755,11 @@
         el.src = encodeURI(MUSIC_FILES[0]);
       },
       play() {
-        if (!this.ok || this.done || document.hidden || Show.t < MIDNIGHT) return;
+        if (!this.ok || this.done || document.hidden || Show.t < MUSIC_AT) return;
         this.priming = false;
         this.el.muted = Audio_.muted;
         // kalau suara baru diizinkan setelah 00:00, lompat ke posisi lagu yang sesuai
-        const pos = Math.max(0, Show.t - MIDNIGHT), at = pos % SONG_LOOP;
+        const pos = Math.max(0, Show.t - MUSIC_AT), at = pos % SONG_LOOP;
         if (this.el.paused && Math.abs(this.el.currentTime - at) > .3) { try { this.el.currentTime = at; this.loops = Math.floor(pos / SONG_LOOP); this.prev = at; } catch (e) { } }
         const p = this.el.play();
         if (p) p.then(() => { this.blocked = false; UI.icon(); }, e => { if (e && e.name === 'NotAllowedError') this.blocked = true; UI.icon(); });
@@ -1736,13 +1800,13 @@
       },
       /* jam pertunjukan mengikuti posisi lagu supaya tidak melenceng */
       sync() {
-        if (!this.started) { if (Show.t >= MIDNIGHT) { this.started = true; this.play(); } return; }
+        if (!this.started) { if (Show.t >= MUSIC_AT) { this.started = true; this.play(); } return; }
         if (this.el.paused && !this.done && !this.blocked && !document.hidden) { this.play(); return; }
         const c = this.el.currentTime;
         if (this.el.paused || !c) return;
         if (c < this.prev - SONG_LOOP / 2) this.loops++;
         this.prev = c;
-        const err = MIDNIGHT + this.loops * SONG_LOOP + c - Show.t;
+        const err = MUSIC_AT + this.loops * SONG_LOOP + c - Show.t;
         if (Math.abs(err) > .04 && Math.abs(err) < 1.5) Show.t += err * .1;
       },
       duck(delay) { this.ducks.push(delay); },
@@ -1794,7 +1858,8 @@
        63.8 loop 2 · 80.8 chorus 2 · 112.8 boom! · 127.5 grand finale
        ===================================================================== */
     const SONG_LOOP = 63.744;
-    const SHOW_END = 10 + SONG_LOOP * 3 + 4;
+    const MUSIC_AT = 7;          // show second the song starts = 23:59:57
+    const SHOW_END = MUSIC_AT + SONG_LOOP * 3 + 4;
 
     const Show = {
       t: 0, i: 0, running: false, cues: [], bursts: [],
@@ -1871,7 +1936,8 @@
            Prinsip: simetris, satu tema warna per bagian, ada jeda untuk menikmati. */
         const BEAT = 60 / 124, BAR = 4 * BEAT;
         for (let k = 0; k < 3; k++) {
-          const at = s => MIDNIGHT + k * SONG_LOOP + s;
+          // cues follow the song; only the very first burst is held until midnight
+          const at = s => k === 0 && s === 0 ? MIDNIGHT : MUSIC_AT + k * SONG_LOOP + s;
           const one = (s, ty, pal, sc, extra) => this.shot(at(s), ty, C, .31, pal, sc, .9, extra);
           const two = (s, ty, pal, sc) => { this.shot(at(s), ty, L * .85, .39, pal, sc, .8); this.shot(at(s), ty, R * .85, .39, pal, sc, .8); };
 
@@ -1953,7 +2019,7 @@
       },
       text(t) { const s = Math.floor(t + 1e-6); return s >= MIDNIGHT ? '00:00:00' : '23:59:' + (50 + s); },
       draw(t) {
-        const a = clamp((13 - t) / 1.6, 0, 1); if (!a) return;
+        const a = clamp((13 - t) / 1.6, 0, 1); if (!a || !Show.armed) return;
         const h = Math.round(clamp(Math.min(View.W, View.H) * .037 + 14, 28, 40)), k = h / 100;
         const width = (6 * 60 + 2 * 24 + 7 * 18) * k;
         let top = View.safeTop + 18;
@@ -1985,7 +2051,7 @@
           if (e.target.closest && e.target.closest('#sound') && this.locked()) justUnlocked = true;
           Audio_.unlock();
           if (e.target.closest && e.target.closest('#restart')) return;
-          if (Music.el.paused && !Music.done) { if (Show.t < MIDNIGHT) Music.prime(); else Music.play(); }
+          if (Music.el.paused && !Music.done) { if (Show.t < MUSIC_AT) Music.prime(); else Music.play(); }
         };
         // browsers only allow audio from these gestures
         for (const ev of ['pointerup', 'touchend', 'mousedown', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
@@ -1996,13 +2062,13 @@
           this.icon(); this.wake();
         });
         this.el('restart').addEventListener('click', () => { this.restart(); Music.prime(); this.wake(); });
-        stage.addEventListener('pointerdown', e => { const r = stage.getBoundingClientRect(); this.tap(e.clientX - r.left, e.clientY - r.top); });
+        stage.addEventListener('pointerdown', e => { const r = stage.getBoundingClientRect(); if (matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches) this.tap(e.clientY - r.top, r.right - e.clientX); else this.tap(e.clientX - r.left, e.clientY - r.top); });
         stage.addEventListener('contextmenu', e => e.preventDefault());
         window.addEventListener('pointermove', () => this.wake(), { passive: true });
         window.addEventListener('keydown', () => this.wake());
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) { if (Music.started) Music.el.pause(); }
-          else if (Show.t >= MIDNIGHT && !Music.done) Music.play();
+          else if (Show.t >= MUSIC_AT && !Music.done) Music.play();
           if (Audio_.ac) document.hidden ? Audio_.ac.suspend() : Audio_.ac.resume();
         });
         let timer; const later = () => { clearTimeout(timer); timer = setTimeout(() => View.resize(), 180); };
@@ -2059,9 +2125,12 @@
     function frame(now) {
       requestAnimationFrame(frame);
       const ms = last ? now - last : 16.7; last = now;
-      const dt = Math.min(ms / 1000, 1 / 20);
+      const dt = Math.min(ms / 1000, .1);
       Perf.sample(ms);
-      update(dt); render(dt);
+      // slow frames are split into small steps, so motion keeps real-time speed instead of turning slow
+      const steps = Math.max(1, Math.ceil(dt * 30 - .05));
+      for (let i = 0; i < steps; i++) update(dt / steps);
+      render(dt);
     }
 
     Perf.init();
@@ -2069,9 +2138,17 @@
     View.resize(true);
     Music.init();
     UI.init();
-    Show.start();
-    Audio_.unlock();
-    Music.prime();   // otomatis buka izin jika browser mengizinkan autoplay tanpa klik
+    // the show waits for one tap, which also gives the browser permission to play sound
+    const gate = document.getElementById('gate');
+    gate.addEventListener('click', () => {
+      gate.classList.add('gone');
+      // Android can really rotate the screen (fullscreen only); elsewhere the CSS rotation above stays
+      if (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 600 && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => { });
+      }
+      Audio_.unlock(); Audio_.setMuted(false); Music.prime();
+      Show.start(); UI.icon(); UI.wake();
+    }, { once: true });
     requestAnimationFrame(frame);
 
     /* Console helpers for tuning and testing. */
